@@ -2,26 +2,35 @@
 
 用于 Codex 审核临床试验既往与合并用药的 WHODrug 编码。可按官方词典批量核对药码、标准名称、成分和 ATC，按需查询 C3 的剂型、规格、上市地区、持有人和产品级 ATC。程序输出证据和待核标记，审核人员结合原始用药信息判断。
 
-## 部门安装
+## 部门公用 Mac 一键安装
+
+把两份 2026 年 9 月 1 日版官方 ZIP 原样放在公用 Mac 的桌面。用平时运行 Codex 的 macOS 账户登录，再把下面这句话发给**运行在该电脑上的智能体**。
+
+```text
+请在这台公用 Mac 上安装并验证这个 Skill。
+https://github.com/huanglu1987/whodrug-check
+```
+
+智能体按 [安装说明](AGENTS.md) 从仓库执行 `python3 -B install.py`。它会找到桌面上的两份 ZIP，核对版本与语言，安装技能并记录词典路径。使用时直接读取桌面文件。安装后在 Codex 调用 `$whodrug-check`。
 
 需要 Git、Python 3.10 或更新版，以及组织许可覆盖的词典来源。词典 ZIP 由机构订阅授权提供。本仓库提供技能实现、输入模板和合成测试。关于订阅和文件交付，见 [UMC 下载区说明](https://who-umc.org/whodrug/whodrug-global/applications-and-services/download-area/)。
 
-首次安装时，把下列官方文件放在使用者已有读权限的同一目录。本机下载目录、已挂载的机构共享目录和 Google Drive 桌面目录均可。
-
-| 发行版 | 文件名 |
+| 语言 | 桌面上的文件名 |
 | --- | --- |
 | 中文 | `WHODrug Global Chinese 2026 Sep 1.zip` |
 | 英文 | `WHODrug Global 2026 Sep 1.zip` |
 
-两包都含 B3 和 C3。以下命令自动从指定目录取得两个 ZIP，检查版本和语言，将技能安装到 Codex 技能目录，并写入本机词典配置。把 `$dictionary_source` 设为已获授权的目录。
+两包都含 B3 和 C3。共用同一个 macOS 账户时安装一次即可。也可以在公用 Mac 上直接运行以下命令。
 
 ```bash
 git clone https://github.com/huanglu1987/whodrug-check.git
 cd whodrug-check
-python3 install.py --source-dir "$dictionary_source"
+python3 -B install.py
 ```
 
-例如，文件在本机下载目录时使用 `python3 install.py --source-dir "$HOME/Downloads"`。默认词典副本存于 `~/.local/share/whodrug-check/2026-09-01/`。若源目录是 Google Drive 的流式目录，读取两个 ZIP 时由 Drive for desktop 使用当前授权自动下载。可用 `--skills-dir` 或 `--data-dir` 指定安装与存放路径。
+## 使用其他词典目录
+
+如两包在本机下载目录、机构共享目录或 Google Drive 桌面目录，可以显式指定 `--source-dir`。例如 `python3 -B install.py --source-dir "$HOME/Downloads" --mode stream`。显式指定目录且省略 `--mode` 时，词典副本默认存于 `~/.local/share/whodrug-check/2026-09-01/`。可用 `--skills-dir` 或 `--data-dir` 指定安装与存放路径。
 
 ## 从 Google Drive 直接读取
 

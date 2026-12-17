@@ -84,10 +84,29 @@ class WorkflowsTest(unittest.TestCase):
         self.en.write_bytes(synthetic_package("en"))
 
     def invoke(self, script, *args, expected=0):
-        proc = subprocess.run([sys.executable, "-B", str(script), *map(str, args)],
+        return self.invoke_python(script, *args, expected=expected)
+
+    def invoke_python(self, *args, expected=0):
+        proc = subprocess.run([sys.executable, "-B", *map(str, args)],
                               capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(proc.returncode, expected, proc.stderr)
         return json.loads(proc.stdout) if expected == 0 else proc.stderr
+
+    def install_from_desktop(self, *, expected=0):
+        stub = """
+import runpy
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+test_home = Path(sys.argv.pop(1))
+script = sys.argv.pop(1)
+with patch.object(Path, "home", return_value=test_home):
+    runpy.run_path(script, run_name="__main__")
+"""
+        return self.invoke_python("-c", stub, self.base, ROOT / "install.py",
+                                  "--skills-dir", self.base / "skills",
+                                  "--data-dir", self.base / "data", expected=expected)
 
     def test_zip_lookup_keeps_c3_assignments_separate(self):
         result = self.invoke(ROOT / "scripts/whodrug.py", "--package", self.zh,
@@ -110,9 +129,11 @@ class WorkflowsTest(unittest.TestCase):
             with self.subTest(mode=mode):
                 skills = self.base / f"skills-{mode}"
                 data = self.base / f"data-{mode}"
+                mode_args = ("--mode", "stream") if mode == "stream" else ()
                 result = self.invoke(ROOT / "install.py", "--source-dir", self.source,
-                                     "--skills-dir", skills, "--data-dir", data, "--mode", mode)
+                                     "--skills-dir", skills, "--data-dir", data, *mode_args)
                 installed = Path(result["skill_dir"])
+                self.assertEqual(result["mode"], mode)
                 self.assertTrue((installed / "SKILL.md").is_file())
                 if mode == "cache":
                     for language, source in [("zh", self.zh), ("en", self.en)]:
@@ -125,6 +146,38 @@ class WorkflowsTest(unittest.TestCase):
                 result = self.invoke(installed / "scripts/whodrug.py", "--language", "en", "--release",
                                      RELEASE, "lookup", "--name", "Synthetic product")
                 self.assertEqual(result["b3"][0]["code"], CODE)
+
+    def test_default_install_uses_desktop_without_copying(self):
+        desktop = self.base / "Desktop"
+        self.source.rename(desktop)
+        result = self.install_from_desktop()
+        self.assertEqual(result["status"], "installed")
+        self.assertEqual(result["mode"], "stream")
+        self.assertEqual(Path(result["packages"]["zh"]), desktop / self.zh.name)
+        self.assertEqual(Path(result["packages"]["en"]), desktop / self.en.name)
+        self.assertFalse((self.base / "data").exists())
+        script = Path(result["skill_dir"]) / "scripts/whodrug.py"
+        verified = self.invoke(script, "--release", RELEASE, "verify")
+        self.assertEqual(verified["b3"]["language"], "zh")
+
+    def test_default_install_preserves_existing_data_paths(self):
+        result = self.invoke(ROOT / "install.py", "--source-dir", self.source,
+                             "--mode", "stream", "--skills-dir", self.base / "skills")
+        config = Path(result["skill_dir"]) / "local-dictionaries.json"
+        before = config.read_bytes()
+        repeat = self.install_from_desktop()
+        self.assertEqual(repeat["status"], "already-installed")
+        self.assertEqual(repeat["packages"], result["packages"])
+        self.assertEqual(config.read_bytes(), before)
+
+    def test_default_install_identifies_missing_desktop_archive(self):
+        desktop = self.base / "Desktop"
+        desktop.mkdir()
+        self.zh.rename(desktop / self.zh.name)
+        error = self.install_from_desktop(expected=2)
+        self.assertIn(self.en.name, error)
+        self.assertNotIn(self.zh.name, error)
+        self.assertFalse((self.base / "skills").exists())
 
     def test_wrong_release_stops_before_installing(self):
         self.en.write_bytes(synthetic_package("en", month="March"))
